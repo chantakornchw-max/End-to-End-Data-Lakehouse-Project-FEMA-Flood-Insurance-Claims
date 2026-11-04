@@ -16,47 +16,72 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+
   # ==========================================
-  # CI: Code Validation
+  # CI: Python Linting
   # ==========================================
-  code-validation:
-    name: Python & Terraform Validation
+  python-lint:
+    name: Python Linting
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
 
-      # ==========================================
-      # Python Linting
-      # ==========================================
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
+      - name: Install Flake8
+        run: python -m pip install flake8
+
       - name: Flake8 Check
         run: |
-          python -m pip install flake8
           flake8 scripts/ \
-          --max-line-length=200 \
-          --ignore=E203,W503,E128,E124,E305,W291,W391,E302,\
-          E303,W293,F403,F405,W292,E127,E131,E221,E117,\
-          E201,W504,E123,E122,E231,E202,E126,E111,E251,\
-          E121,E222
+            --max-line-length=200 \
+            --ignore=E203,W503,E128,E124,E305,W291,W391,E302,E303,W293,F403,F405,W292,E127,E131,E221,E117,E201,W504,E123,E122,E231,E202,E126,E111,E251,E121,E222
 
-      # ==========================================
-      # Terraform Validation
-      # ==========================================
+  # ==========================================
+  # CI: Terraform Format Check
+  # ==========================================
+  terraform-format:
+    name: Terraform Format Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v4
         with:
-          terraform_version: "1.14.6"
+          terraform_version: "1.15.6"
 
       - name: Terraform Format Check
         working-directory: terraform
         run: terraform fmt -check -recursive
+
+  # ==========================================
+  # CI: Terraform Validation (Dev / Prod)
+  # ==========================================
+  terraform-validate:
+    name: Terraform Validate (Dev)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.15.6"
 
       - name: Terraform Init
         working-directory: terraform/environments/dev
