@@ -62,9 +62,12 @@ def finalize_run():
 
         logging.info(f"Current pipeline status = {current_status}")
 
-        if current_status != "RUNNING": 
-            logging.warning(f"Pipeline run {run_id} is already finalized, with status={current_status}.")
+        if current_status in ("SUCCESS", "FAILED"):
+            logging.warning(f"Pipeline run {run_id} is already finalized with status={current_status}.")
             return
+
+        if current_status != "RUNNING":
+            raise ValueError(f"Unexpected pipeline status: {current_status}")
 
         # --------------------------------------------------
         # 3. Prepare final update

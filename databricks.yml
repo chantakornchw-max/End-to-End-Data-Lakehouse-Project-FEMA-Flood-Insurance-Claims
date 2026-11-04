@@ -32,7 +32,7 @@ targets:
       jobs:
         fema_incremental_load:
           schedule:
-            quartz_cron_expression: "0 0 14 * * ?" 
+            quartz_cron_expression: "0 0 7 * * ?" 
             timezone_id: "Asia/Bangkok"
             pause_status: "PAUSED"
 
@@ -97,9 +97,18 @@ resources:
               - "{{job.run_id}}"
               - ${var.s3_bucket_name}
 
-        - task_key: t5_finalize_run_success
+        - task_key: t5_update_watermark
           depends_on:
-            - task_key: t4_create_dimension_tables 
+            - task_key: t4_create_dimension_tables
+          environment_key: serverless_env 
+          spark_python_task:
+            python_file: "./scripts/common/update_watermark.py"
+            parameters:
+              - "{{job.run_id}}"
+
+        - task_key: t6_finalize_run_success
+          depends_on:
+            - task_key: t5_update_watermark
           run_if: ALL_SUCCESS
           environment_key: serverless_env 
           spark_python_task:
@@ -108,13 +117,15 @@ resources:
               - "{{job.run_id}}"
               - "SUCCESS"
 
-        - task_key: t5_finalize_run_failed
-          depends_on: 
+        - task_key: t6_finalize_run_failed
+          depends_on:   
             - task_key: t0_start_run
             - task_key: t1_extract_initial
             - task_key: t2_clean_bronze_to_silver
             - task_key: t3_create_fact_table
             - task_key: t4_create_dimension_tables
+            - task_key: t5_update_watermark
+            - task_key: t6_finalize_run_success
           run_if: AT_LEAST_ONE_FAILED
           environment_key: serverless_env 
           spark_python_task:
@@ -122,15 +133,6 @@ resources:
             parameters:
               - "{{job.run_id}}"
               - "FAILED"
-
-        - task_key: t6_update_watermark
-          depends_on:
-            - task_key: t5_finalize_run_success
-          environment_key: serverless_env 
-          spark_python_task:
-            python_file: "./scripts/common/update_watermark.py"
-            parameters:
-              - "{{job.run_id}}"
 
     # Incremental Load
     fema_incremental_load:
@@ -185,9 +187,18 @@ resources:
             parameters: 
               - "{{job.run_id}}"
 
-        - task_key: t5_finalize_run_success
+        - task_key: t5_update_watermark
           depends_on:
             - task_key: t4_merge_dimension_tables
+          environment_key: serverless_env 
+          spark_python_task:
+            python_file: "./scripts/common/update_watermark.py"
+            parameters:
+              - "{{job.run_id}}"
+
+        - task_key: t6_finalize_run_success
+          depends_on:
+            - task_key: t5_update_watermark
           run_if: ALL_SUCCESS
           environment_key: serverless_env 
           spark_python_task:
@@ -196,13 +207,15 @@ resources:
               - "{{job.run_id}}"
               - "SUCCESS"
 
-        - task_key: t5_finalize_run_failed
+        - task_key: t6_finalize_run_failed
           depends_on:   
             - task_key: t0_start_run
             - task_key: t1_extract_incremental
             - task_key: t2_merge_to_silver
             - task_key: t3_merge_fact_table
             - task_key: t4_merge_dimension_tables
+            - task_key: t5_update_watermark
+            - task_key: t6_finalize_run_success
           run_if: AT_LEAST_ONE_FAILED
           environment_key: serverless_env 
           spark_python_task:
@@ -210,12 +223,3 @@ resources:
             parameters:
               - "{{job.run_id}}"
               - "FAILED"
-
-        - task_key: t6_update_watermark
-          depends_on:
-            - task_key: t5_finalize_run_success
-          environment_key: serverless_env 
-          spark_python_task:
-            python_file: "./scripts/common/update_watermark.py"
-            parameters:
-              - "{{job.run_id}}"

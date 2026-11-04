@@ -65,8 +65,8 @@ def update_watermark():
         # --------------------------------------------------
         # 3. Safety checks
         # --------------------------------------------------
-        if run_status != "SUCCESS":
-            raise Exception(f"Run {run_id} is not successful (status={run_status}). Watermark will not be updated.")
+        if run_status != "RUNNING":
+            raise Exception(f"Run {run_id} is not in RUNNING status (status={run_status}). Watermark will not be updated.")
 
         if high_watermark is None:
             raise Exception(f"Run {run_id} has null high_watermark.")
@@ -115,9 +115,11 @@ def update_watermark():
                 """
             )
             .whenMatchedUpdate(
-                condition="""
-                    source.last_watermark >= target.last_watermark
-                """,
+                condition=
+                    """
+                    target.last_watermark IS NULL
+                    OR source.last_watermark >= target.last_watermark
+                    """,
                 set={
                     "watermark_column": "source.watermark_column",
                     "last_watermark": "source.last_watermark",
