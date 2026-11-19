@@ -1,6 +1,6 @@
 # End-to-End Data Lakehouse Project: FEMA Flood Insurance Claims
 
-🚧 **Project Status: Work in Progress**
+⚠️ **Project Status: Work in Progress** ⚠️
 
 The project is being upgraded from full-load processing with overwrite to incremental data loading. 
 
@@ -94,11 +94,11 @@ This personal project uses the public OpenFEMA FIMA NFIP Redacted Claims v2 data
 
 * **Transform:** Data is processed within **Databricks** using **PySpark**, strictly following the **Medallion Architecture** backed by **Delta Lake** format to ensure ACID transactions, data quality, and integrity:
 
-  * **Raw Data (Bronze):** The initial ingestion layer where data is kept in its original state to maintain an immutable historical source of truth.
+  * **Bronze (Raw Data):** The initial ingestion layer where data is kept in its original state to maintain an immutable historical source of truth.
   
-  * **Cleaned Data (Silver):** Involves data cleansing, column standardization, explicit data type casting, handling missing values, correcting anomalous negative financial metrics, and deduplication to create a reliable foundation.
+  * **Silver (Cleaned Data):** Involves data cleansing, column standardization, explicit data type casting, handling missing values, correcting anomalous negative financial metrics, and deduplication to create a reliable foundation.
   
-  * **Business-level Data (Gold):** The final analytical layer where data is logically modeled into a highly optimized **Star Schema** (1 Fact, 7 Dimension tables). The data is strategically partitioned to maximize query performance, making it highly optimized for downstream consumption.
+  * **Gold (Business-level Data):** The final analytical layer where data is logically modeled into a highly optimized **Star Schema** (1 Fact, 7 Dimension tables). The data is strategically partitioned to maximize query performance, making it highly optimized for downstream consumption.
 
 * **Serve:** Tables across all Medallion layers are registered in the **Databricks Unity Catalog** for seamless data observability. The final Gold tables are explicitly exposed via **Databricks SQL Warehouse**, serving as a high-performance querying endpoint for **Power BI** visualization.
 
