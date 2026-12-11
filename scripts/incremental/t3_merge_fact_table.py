@@ -285,7 +285,7 @@ def merge_fact_table():
         # --------------------------------------------------
         logging.info("Merging incremental data into Fact table...")
 
-        fact_delta = DeltaTable.forName(spark, cfg.FACT_TABLE)
+        fact_delta = DeltaTable.forName(spark, cfg.GOLD_FACT_TABLE)
 
         (
             fact_delta.alias("target")
