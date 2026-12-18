@@ -1,0 +1,20 @@
+resources:
+  jobs:
+    fema_claims_daily_job:
+      name: "[${bundle.target}]-FEMA-Claims-Daily-Job"
+      max_concurrent_runs: 1
+      
+      email_notifications:
+        on_failure:
+          - "data-team@company.com"
+
+      tasks:
+        - task_key: "step_1_ingest_bronze"
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.postgres_ingestion_pipeline.id}
+
+        - task_key: "step_2_transform_silver_gold"
+          depends_on:
+            - task_key: "step_1_ingest_bronze"
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.transformation_pipeline.id}

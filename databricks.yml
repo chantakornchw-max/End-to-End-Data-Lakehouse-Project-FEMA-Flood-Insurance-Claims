@@ -1,62 +1,51 @@
 bundle:
-  name: fema_pipeline
+  name: postgres_lakeflow_project
+
+
+include:
+  - resources/*.yml
+
 
 variables:
-  s3_bucket_name:
-    description: "S3 Bucket Name"
+  catalog_name:
+    description: "Unity Catalog name for the environment"
+  postgres_connection_name:
+    description: "Unity Catalog PostgreSQL connection name"
+  postgres_database_name:
+    description: "Source PostgreSQL database name"
+  postgres_slot_name:
+    description: "PostgreSQL logical replication slot name"
+  postgres_publication_name:
+    description: "PostgreSQL publication name"
 
-workspace:
-  root_path: Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
 
-environments:
-  production:
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog_name: "dev_fema_claims"
+      postgres_connection_name: "postgres_conn"
+      postgres_database_name: "fema_flood_db"
+      postgres_slot_name: "dev_databricks_slot"
+      postgres_publication_name: "databricks_publication"
+    
+  prod:
     mode: production
     workspace:
-      root_path: /Workspace/Shared/FEMA_Project/.bundle
-
-resources:
-  jobs:
-    fema_pipeline:
-      name: "FEMA End-to-End Data Pipeline"
-      schedule:
-        quartz_cron_expression: "0 0 14 * * ?" 
-        timezone_id: "Asia/Bangkok"
-        pause_status: PAUSED
-
-      environments:
-        - environment_key: serverless_env
-          spec:
-            client: "1"
-
-      tasks:
-        - task_key: ingest_from_rds_to_s3
-          environment_key: serverless_env 
-          spark_python_task:
-            python_file: "scripts/ingest_from_rds_to_s3.py"
-            parameters:
-              - ${var.s3_bucket_name}
-
-        - task_key: cleaned_bronze_to_silver
-          depends_on:
-            - task_key: ingest_from_rds_to_s3
-          environment_key: serverless_env 
-          spark_python_task:
-            python_file: "scripts/cleaned_bronze_to_silver.py"
-            parameters:
-              - ${var.s3_bucket_name}
-
-        - task_key: create_fact_table
-          depends_on:
-            - task_key: cleaned_bronze_to_silver
-          environment_key: serverless_env 
-          spark_python_task:
-            python_file: "scripts/create_fact_table.py"
-            parameters:
-              - ${var.s3_bucket_name}
-
-        - task_key: create_dimension_tables
-          environment_key: serverless_env 
-          spark_python_task:
-            python_file: "scripts/create_dimension_tables.py"
-            parameters:
-              - ${var.s3_bucket_name}
+      root_path: /Workspace/Production/FEMA_Project/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog_name: "prod_fema_claims"
+      postgres_connection_name: "postgres_conn"
+      postgres_database_name: "fema_flood_db"
+      postgres_slot_name: "prod_databricks_slot"
+      postgres_publication_name: "databricks_publication"
+    resources:
+      jobs:
+        fema_claims_daily_job:
+          schedule:
+            quartz_cron_expression: "0 0 5 * * ?" 
+            timezone_id: "Asia/Bangkok"
+            pause_status: "UNPAUSED"

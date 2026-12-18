@@ -1,0 +1,55 @@
+resources:
+  pipelines:
+
+    postgres_ingestion_gateway:
+      name: "[${bundle.target}]-Postgres-Ingestion-Gateway"
+      catalog: ${var.catalog_name}
+      schema: "_staging_zone"
+      continuous: true
+      gateway_definition:
+        connection_name: ${var.postgres_connection_name}
+        gateway_storage_catalog: ${var.catalog_name}
+        gateway_storage_schema: "_staging_zone"
+        gateway_storage_name: "postgres_ingestion_gateway"
+
+
+    postgres_ingestion_pipeline:
+      name: "[${bundle.target}]-Postgres-Bronze-Ingestion"
+      continuous: false
+      ingestion_definition:
+        ingestion_gateway_id: ${resources.pipelines.postgres_ingestion_gateway.id}
+        source_type: "POSTGRESQL"
+        objects:
+          - table:
+              source_catalog: ${var.postgres_database_name}
+              source_schema: "public"
+              source_table: "source_claims"
+              destination_catalog: ${var.catalog_name}
+              destination_schema: "01_bronze"
+              destination_table: "raw_claims"
+              table_configuration:
+                scd_type: "SCD_TYPE_2"
+        source_configurations:
+          - catalog:
+              source_catalog: ${var.postgres_database_name}
+              postgres:
+                slot_config:
+                  slot_name: ${var.postgres_slot_name}
+                  publication_name: ${var.postgres_publication_name}
+
+
+    transformation_pipeline:
+      name: "[${bundle.target}]-Transform-Silver-&-Gold-Pipeline"
+      catalog: ${var.catalog_name}
+      schema: "02_silver"
+      serverless: true
+      root_path: ${workspace.file_path}/src
+      configuration:
+        fema.catalog_name: ${var.catalog_name}
+      libraries:
+        - file:
+            path: ../src/transform/silver.py
+        - file:
+            path: ../src/transform/gold.py
+        - file:
+            path: ../src/transform/dimensions.py

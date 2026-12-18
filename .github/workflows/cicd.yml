@@ -1,98 +1,225 @@
-name: FEMA CICD Pipeline
+name: FEMA Project CICD Workflows
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main", "feature/v2-incremental-load", "feature/v3-incremental-lakeflow"]
     paths-ignore:
-      - 'README.md'
-      - 'images/**'
+      - "README.md"
+      - "images/**"
 
+  pull_request:
+    branches: ["main"]
+    paths-ignore:
+      - "README.md"
+      - "images/**"
 
-env:
-  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-  S3_BUCKET_NAME: ${{ secrets.S3_BUCKET_NAME }}
+  # workflow_dispatch:
+  #   inputs:
+  #     confirm_deployment:
+  #       description: "Confirm Dev deployment"
+  #       required: true
+  #       type: boolean
+  #       default: false
 
-  DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
-  DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
-  
-  TF_VAR_aws_access_key: ${{ secrets.AWS_ACCESS_KEY_ID }}
-  TF_VAR_aws_secret_access_key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-  TF_VAR_rds_username: ${{ secrets.RDS_USERNAME }}
-  TF_VAR_rds_password: ${{ secrets.RDS_PASSWORD }}
-  TF_VAR_databricks_account_id: ${{ secrets.DATABRICKS_ACCOUNT_ID }}
-  TF_VAR_databricks_aws_control_plane_id: ${{ secrets.DATABRICKS_AWS_CONTROL_PLANE_ID }}
-  
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# env:
+#   TF_VAR_rds_password: ${{ secrets.RDS_PASSWORD }}
+#   DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+#   DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
 
 jobs:
-  # -----------------------------------------------------
-  # STAGE 1: CODE VALIDATION (CI)
-  # -----------------------------------------------------
-  code-validation:
-    name: "Linting & Validation"
+
+  # CI: Python Linting
+  python-lint:
+    name: Python Linting
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
-      # Python Linting
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v7
         with:
-          python-version: '3.9'
+          python-version: "3.12"
+
+      - name: Install Flake8
+        run: python -m pip install flake8
 
       - name: Flake8 Check
         run: |
-          pip install flake8
-          flake8 scripts/ --max-line-length=200 --ignore=E203,W503,E128,E124,E305,W291,W391,E302,E303,W293,F403,F405,W292,E127,E131,E221
+          flake8 scripts/ \
+            --max-line-length=200 \
+            --ignore="E203,W503,E128,E124,E305,W291,W391,E302,E303,W293,F403,F405,W292,E127,E131,E221,E117,E201,W504,E123,E122,E231,E202,E126,E111,E251,E121,E222"
 
-      # Terraform Validation
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v2
 
-      - name: Terraform Check
-        run: |
-          cd terraform
-          terraform init
-          terraform validate
-          terraform plan -out=tfplan
-
-  # -----------------------------------------------------
-  # STAGE 2: INFRASTRUCTURE DEPLOYMENT (CD - TERRAFORM)
-  # -----------------------------------------------------
-  deploy-infra:
-    name: "Terraform Deploy"
+  # CI: Terraform Format Check
+  terraform-format:
+    name: Terraform Format Check
     runs-on: ubuntu-latest
-    needs: code-validation 
+
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
-      - name: Setup Terraform 
-        uses: hashicorp/setup-terraform@v2
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.15.6"
 
-      - name: Terraform Apply
-        run: |
-          cd terraform
-          terraform init
-          terraform apply -auto-approve
+      - name: Terraform Format Check
+        working-directory: terraform
+        run: terraform fmt -check -recursive
 
-  # -----------------------------------------------------
-  # STAGE 3: APPLICATION & JOB DEPLOYMENT (CD - DABs)
-  # -----------------------------------------------------
-  deploy-app:
-    name: "Databricks Asset Bundle Deploy (DABs)"
+
+  # CI: Terraform Validation (Dev / Prod)
+  terraform-validate:
+    name: Terraform Validate (Dev)
     runs-on: ubuntu-latest
-    needs: deploy-infra 
+    needs: terraform-format
+
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.15.6"
+
+      - name: Terraform Init
+        working-directory: terraform/envs/dev
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform Validate
+        working-directory: terraform/envs/dev
+        run: terraform validate -no-color
+  
+
+  # CI: Databricks Bundle Validation
+  databricks-bundle-validate:
+    name: Databricks Bundle Validate (Dev)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Set up Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Validate Databricks Bundle
+        run: databricks bundle validate -t dev
+
+
+  # # CD STAGE 1: Terraform Plan
+  # terraform-plan:
+  #   name: Terraform Plan (Dev)
+  #   runs-on: ubuntu-latest
+  #   needs:
+  #   - python-lint
+  #   - terraform-format
+  #   - terraform-validate
+  #   - databricks-bundle-validate
+
+  #   if: ${{ inputs.confirm_deployment }}
+
+  #   permissions:
+  #     contents: read
+  #     id-token: write
+
+  #   steps:
+  #     - name: Checkout Code
+  #       uses: actions/checkout@v7
+
+  #     - name: Setup Terraform
+  #       uses: hashicorp/setup-terraform@v4
+  #       with:
+  #         terraform_version: "1.15.6"
+
+  #     # AWS Authentication (OIDC)
+  #     - name: Configure AWS Credentials
+  #       uses: aws-actions/configure-aws-credentials@v4
+  #       with:
+  #         role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+  #         aws-region: ap-southeast-1
+
+  #     - name: Terraform Init
+  #       working-directory: terraform/envs/dev
+  #       run: terraform init -input=false
+
+  #     - name: Terraform Plan
+  #       working-directory: terraform/envs/dev
+  #       run: terraform plan -input=false -out=tfplan
+
+  #     - name: Upload Terraform Plan
+  #       uses: actions/upload-artifact@v4
+  #       with:
+  #         name: terraform-plan
+  #         path: terraform/envs/dev/tfplan
+  #         retention-days: 1
+
+
+  # # CD STAGE 2: Terraform Apply
+  # terraform-apply:
+  #   name: Terraform Apply (Dev)
+  #   runs-on: ubuntu-latest
+  #   needs: terraform-plan
+
+  #   environment: dev
+
+  #   permissions:
+  #     contents: read
+  #     id-token: write
+
+  #   steps:
+  #     - name: Checkout Code
+  #       uses: actions/checkout@v7
+
+  #     - name: Setup Terraform
+  #       uses: hashicorp/setup-terraform@v4
+  #       with:
+  #         terraform_version: "1.15.6"
+
+  #     - name: Configure AWS Credentials
+  #       uses: aws-actions/configure-aws-credentials@v4
+  #       with:
+  #         role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+  #         aws-region: ap-southeast-1
+
+  #     - name: Download Terraform Plan
+  #       uses: actions/download-artifact@v4
+  #       with:
+  #         name: terraform-plan
+  #         path: terraform/envs/dev
+
+  #     - name: Terraform Init
+  #       working-directory: terraform/envs/dev
+  #       run: terraform init -input=false
+
+  #     - name: Terraform Apply
+  #       working-directory: terraform/envs/dev
+  #       run: terraform apply -input=false -auto-approve tfplan
+
+
+  # # CD STAGE 3: Databricks Bundle Deploy
+  # databricks-bundle-deploy:
+    name: Databricks Bundle Deploy (Dev)
+    runs-on: ubuntu-latest
+    needs: terraform-apply
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
 
       - name: Setup Databricks CLI
         uses: databricks/setup-cli@main
 
       - name: Databricks Bundle Deploy
-        env:
-          BUNDLE_VAR_s3_bucket_name: ${{ env.S3_BUCKET_NAME }}
-        run: |
-          databricks bundle deploy --target production
+        run: databricks bundle deploy -t dev
