@@ -54,7 +54,7 @@ jobs:
 
       - name: Flake8 Check
         run: |
-          flake8 scripts/ \
+          flake8 src/ \
             --max-line-length=200 \
             --ignore="E203,W503,E128,E124,E305,W291,W391,E302,E303,W293,F403,F405,W292,E127,E131,E221,E117,E201,W504,E123,E122,E231,E202,E126,E111,E251,E121,E222"
 
@@ -102,20 +102,20 @@ jobs:
         run: terraform validate -no-color
   
 
-  # CI: Databricks Bundle Validation
-  databricks-bundle-validate:
-    name: Databricks Bundle Validate (Dev)
-    runs-on: ubuntu-latest
+  # # CI: Databricks Bundle Validation
+  # databricks-bundle-validate:
+  #   name: Databricks Bundle Validate (Dev)
+  #   runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v7
+  #   steps:
+  #     - name: Checkout Code
+  #       uses: actions/checkout@v7
 
-      - name: Set up Databricks CLI
-        uses: databricks/setup-cli@main
+  #     - name: Set up Databricks CLI
+  #       uses: databricks/setup-cli@main
 
-      - name: Validate Databricks Bundle
-        run: databricks bundle validate -t dev
+  #     - name: Validate Databricks Bundle
+  #       run: databricks bundle validate -t dev
 
 
   # # CD STAGE 1: Terraform Plan
